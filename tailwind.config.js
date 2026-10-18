@@ -22,7 +22,17 @@ export default {
         },
         slate: {
           850: '#151e2e',
+        },
+        warm: {
+          50: '#fdfbf9',
+          100: '#faf6f3',
+          200: '#f3ede7',
+          300: '#e5ded6',
         }
+      },
+      boxShadow: {
+        'soft': '0 2px 14px -2px rgba(15, 23, 42, 0.06), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
+        'soft-lg': '0 10px 25px -4px rgba(136, 19, 55, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
       },
       fontFamily: {
         sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
