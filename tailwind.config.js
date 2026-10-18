@@ -31,6 +31,7 @@ export default {
         }
       },
       boxShadow: {
+        'xs': '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
         'soft': '0 2px 14px -2px rgba(15, 23, 42, 0.06), 0 1px 4px -1px rgba(15, 23, 42, 0.04)',
         'soft-lg': '0 10px 25px -4px rgba(136, 19, 55, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04)',
       },

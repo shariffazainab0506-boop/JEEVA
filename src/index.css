@@ -9,7 +9,8 @@
   }
 
   body {
-    @apply bg-warm-50 text-slate-900 antialiased selection:bg-rose-100 selection:text-jeeva-900;
+    background-color: #fdfbf9;
+    @apply text-slate-900 antialiased selection:bg-rose-100 selection:text-jeeva-900;
   }
 
   /* Accessibility focus ring */

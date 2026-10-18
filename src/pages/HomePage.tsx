@@ -21,11 +21,11 @@ export const HomePage: React.FC = () => {
       {/* =====================================================================
           1. HERO SECTION
           ===================================================================== */}
-      <section className="relative overflow-hidden pt-8 pb-12 sm:pt-16 sm:pb-20 border-b border-stone-200/70 bg-gradient-to-b from-white via-rose-50/20 to-warm-50">
+      <section className="relative overflow-hidden pt-8 pb-12 sm:pt-16 sm:pb-20 border-b border-stone-200/70 bg-gradient-to-b from-white via-rose-50/20 to-[#fdfbf9]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto space-y-6 sm:space-y-7">
             {/* Tagline Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200/80 text-jeeva-900 text-xs sm:text-sm font-semibold shadow-2xs">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-rose-50 border border-rose-200/80 text-jeeva-900 text-xs sm:text-sm font-semibold shadow-sm">
               <Droplet className="w-3.5 h-3.5 text-jeeva-800 fill-jeeva-800" />
               <span>JEEVA • Every Drop. Every Life.</span>
             </div>
@@ -71,7 +71,7 @@ export const HomePage: React.FC = () => {
               </Link>
               <Link
                 to="/donors"
-                className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-semibold text-slate-800 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl shadow-xs hover:shadow-soft transition-all active:scale-[0.98]"
+                className="inline-flex items-center gap-2 px-6 py-3.5 text-sm sm:text-base font-semibold text-slate-800 bg-white hover:bg-stone-50 border border-stone-300 rounded-xl shadow-sm hover:shadow-soft transition-all active:scale-[0.98]"
               >
                 <Search className="w-4 h-4 text-slate-500" />
                 Explore Donor Directory
@@ -87,7 +87,7 @@ export const HomePage: React.FC = () => {
 
             {/* Feature Highlights Banner */}
             <div className="pt-6 max-w-3xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
-              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-2xs flex items-center gap-2.5">
+              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-sm flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center flex-shrink-0">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
@@ -97,7 +97,7 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-2xs flex items-center gap-2.5">
+              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-sm flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center flex-shrink-0">
                   <HeartHandshake className="w-4 h-4" />
                 </div>
@@ -107,7 +107,7 @@ export const HomePage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-2xs flex items-center gap-2.5">
+              <div className="bg-white/80 p-3 rounded-xl border border-stone-200/70 shadow-sm flex items-center gap-2.5">
                 <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 flex items-center justify-center flex-shrink-0">
                   <FileCheck2 className="w-4 h-4" />
                 </div>

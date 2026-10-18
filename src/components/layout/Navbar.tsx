@@ -96,7 +96,7 @@ export const Navbar: React.FC = () => {
           {/* Action Buttons & Profile */}
           <div className="hidden md:flex items-center gap-3">
             {/* Quick Demo Role Switcher for Viva & College Evaluation */}
-            <div className="flex items-center bg-stone-100/90 hover:bg-stone-200/80 px-2.5 py-1.5 rounded-xl text-xs text-slate-700 border border-stone-200/80 shadow-2xs transition-colors">
+            <div className="flex items-center bg-stone-100/90 hover:bg-stone-200/80 px-2.5 py-1.5 rounded-xl text-xs text-slate-700 border border-stone-200/80 shadow-sm transition-colors">
               <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1.5">Role:</span>
               <select
                 value={role}
