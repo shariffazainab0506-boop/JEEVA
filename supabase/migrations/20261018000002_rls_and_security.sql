@@ -1,10 +1,9 @@
--- ==============================================================================
--- JEEVA PORTAL - DATABASE SCHEMA MIGRATION: 002_rls_and_security.sql
--- "Every Drop. Every Life."
--- Description: Row Level Security (RLS) policies, Safe Views, and Security Functions
--- ==============================================================================
+-- JEEVA PORTAL - SAFE RLS AND PUBLIC DIRECTORY MIGRATION
+-- Apply only AFTER 20261018000001_initial_schema.sql.
+-- This migration intentionally keeps private donor, health, consent, request,
+-- profile, and audit data unavailable to anonymous browser clients.
 
--- 1. ENABLE ROW LEVEL SECURITY ON ALL TABLES
+-- Enable RLS on all application tables.
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.blood_banks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.staff_memberships ENABLE ROW LEVEL SECURITY;
@@ -16,250 +15,245 @@ ALTER TABLE public.blood_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.request_status_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
--- 2. HELPER FUNCTIONS FOR ROLE-BASED ACCESS CONTROL
+-- Helper functions use an empty search_path and fully qualified names.
 CREATE OR REPLACE FUNCTION public.is_admin()
-RETURNS BOOLEAN AS $$
-BEGIN
-    RETURN EXISTS (
-        SELECT 1 FROM public.profiles
-        WHERE id = auth.uid() AND role = 'admin'
-    );
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.profiles p
+    WHERE p.id = auth.uid()
+      AND p.role = 'admin'
+  );
+$$;
 
 CREATE OR REPLACE FUNCTION public.get_staff_institution_id()
-RETURNS UUID AS $$
+RETURNS UUID
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT sm.blood_bank_id
+  FROM public.staff_memberships sm
+  WHERE sm.user_id = auth.uid()
+    AND sm.status = 'active'
+  ORDER BY sm.created_at
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC, anon;
+REVOKE ALL ON FUNCTION public.get_staff_institution_id() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.get_staff_institution_id() TO authenticated, service_role;
+
+-- Remove existing policies if this migration is being repaired/reapplied.
+DO $$
+DECLARE p RECORD;
 BEGIN
-    RETURN (
-        SELECT blood_bank_id FROM public.staff_memberships
-        WHERE user_id = auth.uid() AND status = 'active'
-        LIMIT 1
-    );
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+  FOR p IN
+    SELECT schemaname, tablename, policyname
+    FROM pg_policies
+    WHERE schemaname = 'public'
+      AND tablename IN (
+        'profiles','blood_banks','staff_memberships','donors',
+        'donor_health_disclosures','consent_records','blood_inventory',
+        'blood_requests','request_status_history','audit_logs'
+      )
+  LOOP
+    EXECUTE format('DROP POLICY IF EXISTS %I ON %I.%I',
+      p.policyname, p.schemaname, p.tablename);
+  END LOOP;
+END $$;
 
--- 3. PROFILES POLICIES
--- Users can view their own profile
-CREATE POLICY "Users can read own profile"
-    ON public.profiles FOR SELECT
-    USING (auth.uid() = id);
+-- Profiles: users can read their own profile; only admins can read all.
+CREATE POLICY profiles_select_self_or_admin ON public.profiles
+FOR SELECT TO authenticated
+USING (id = auth.uid() OR public.is_admin());
 
--- Users can update their own profile (cannot change role directly)
-CREATE POLICY "Users can update own profile"
-    ON public.profiles FOR UPDATE
-    USING (auth.uid() = id)
-    WITH CHECK (auth.uid() = id AND role = (SELECT role FROM public.profiles WHERE id = auth.uid()));
+-- Users may update only their own non-role profile fields via column grants below.
+CREATE POLICY profiles_update_self_or_admin ON public.profiles
+FOR UPDATE TO authenticated
+USING (id = auth.uid() OR public.is_admin())
+WITH CHECK (id = auth.uid() OR public.is_admin());
 
--- Admins can view all profiles
-CREATE POLICY "Admins can view all profiles"
-    ON public.profiles FOR SELECT
-    USING (public.is_admin());
+-- Blood banks: public may see verified institution listings only.
+CREATE POLICY blood_banks_public_verified_select ON public.blood_banks
+FOR SELECT TO anon, authenticated
+USING (verification_status = 'verified');
 
--- Admins can manage all profiles
-CREATE POLICY "Admins can update profiles"
-    ON public.profiles FOR UPDATE
-    USING (public.is_admin());
+CREATE POLICY blood_banks_admin_all ON public.blood_banks
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
--- New profile creation on registration
-CREATE POLICY "Users can insert own profile"
-    ON public.profiles FOR INSERT
-    WITH CHECK (auth.uid() = id);
+-- Staff memberships: each staff member sees their own membership; admins manage all.
+CREATE POLICY staff_memberships_self_or_admin_select ON public.staff_memberships
+FOR SELECT TO authenticated
+USING (user_id = auth.uid() OR public.is_admin());
 
--- 4. BLOOD BANKS POLICIES
--- Anyone (including public/anon) can view verified blood banks
-CREATE POLICY "Public can view verified blood banks"
-    ON public.blood_banks FOR SELECT
-    USING (verification_status = 'verified');
+CREATE POLICY staff_memberships_admin_all ON public.staff_memberships
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
--- Institution staff can view their own blood bank even if pending
-CREATE POLICY "Staff can view their assigned blood bank"
-    ON public.blood_banks FOR SELECT
-    USING (id IN (
-        SELECT blood_bank_id FROM public.staff_memberships
-        WHERE user_id = auth.uid() AND status = 'active'
-    ));
+-- Donors: private records are not readable by anon or ordinary authenticated users.
+CREATE POLICY donors_owner_select ON public.donors
+FOR SELECT TO authenticated
+USING (user_id = auth.uid() OR public.is_admin());
 
--- Admins can view and manage all blood banks
-CREATE POLICY "Admins can manage blood banks"
-    ON public.blood_banks FOR ALL
-    USING (public.is_admin());
+CREATE POLICY donors_owner_update ON public.donors
+FOR UPDATE TO authenticated
+USING (user_id = auth.uid() OR public.is_admin())
+WITH CHECK (user_id = auth.uid() OR public.is_admin());
 
--- 5. STAFF MEMBERSHIPS POLICIES
--- Staff can view their own membership
-CREATE POLICY "Staff can view own membership"
-    ON public.staff_memberships FOR SELECT
-    USING (auth.uid() = user_id);
+CREATE POLICY donors_admin_all ON public.donors
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
--- Admins can manage staff memberships
-CREATE POLICY "Admins can manage staff memberships"
-    ON public.staff_memberships FOR ALL
-    USING (public.is_admin());
+-- Health disclosures: strictly private; admin access is available only to an explicitly
+-- authorized platform admin. Do not grant access to general staff roles.
+CREATE POLICY health_disclosures_owner_select ON public.donor_health_disclosures
+FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.donors d
+    WHERE d.id = donor_health_disclosures.donor_id
+      AND d.user_id = auth.uid()
+  )
+  OR public.is_admin()
+);
 
--- 6. DONORS POLICIES (Strict Privacy: NO public access to raw table)
--- Donors can view only their own registration record
-CREATE POLICY "Donors can view own donor record"
-    ON public.donors FOR SELECT
-    USING (auth.uid() = user_id);
+CREATE POLICY health_disclosures_admin_all ON public.donor_health_disclosures
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
--- Donors can insert their own record
-CREATE POLICY "Users can insert own donor record"
-    ON public.donors FOR INSERT
-    WITH CHECK (auth.uid() = user_id OR user_id IS NULL);
+-- Consent history: donor owner and admin only.
+CREATE POLICY consent_records_owner_select ON public.consent_records
+FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.donors d
+    WHERE d.id = consent_records.donor_id
+      AND d.user_id = auth.uid()
+  )
+  OR public.is_admin()
+);
 
--- Donors can update their own record
-CREATE POLICY "Donors can update own donor record"
-    ON public.donors FOR UPDATE
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+CREATE POLICY consent_records_admin_all ON public.consent_records
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
--- Admins can view donor records for administrative management
-CREATE POLICY "Admins can view donor records"
-    ON public.donors FOR SELECT
-    USING (public.is_admin());
+-- Inventory: only for verified blood banks; mutations are admin-only until a
+-- verified staff workflow is implemented.
+CREATE POLICY blood_inventory_public_verified_select ON public.blood_inventory
+FOR SELECT TO anon, authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.blood_banks b
+    WHERE b.id = blood_inventory.blood_bank_id
+      AND b.verification_status = 'verified'
+  )
+);
 
--- 7. DONOR HEALTH DISCLOSURES POLICIES (Highest Security Level)
--- Donors can view and update only their own health disclosures
-CREATE POLICY "Donors can view own health disclosure"
-    ON public.donor_health_disclosures FOR SELECT
-    USING (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+CREATE POLICY blood_inventory_admin_all ON public.blood_inventory
+FOR ALL TO authenticated
+USING (public.is_admin())
+WITH CHECK (public.is_admin());
 
-CREATE POLICY "Donors can insert own health disclosure"
-    ON public.donor_health_disclosures FOR INSERT
-    WITH CHECK (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+-- Blood requests contain contact details and may contain patient identifiers.
+-- Deliberately NO anon/public SELECT or INSERT policies.
+CREATE POLICY blood_requests_owner_select ON public.blood_requests
+FOR SELECT TO authenticated
+USING (created_by = auth.uid() OR public.is_admin());
 
-CREATE POLICY "Donors can update own health disclosure"
-    ON public.donor_health_disclosures FOR UPDATE
-    USING (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+CREATE POLICY blood_requests_owner_insert ON public.blood_requests
+FOR INSERT TO authenticated
+WITH CHECK (created_by = auth.uid());
 
--- Admins can view health disclosures only for audit compliance
-CREATE POLICY "Admins can view health disclosures"
-    ON public.donor_health_disclosures FOR SELECT
-    USING (public.is_admin());
+CREATE POLICY blood_requests_owner_update ON public.blood_requests
+FOR UPDATE TO authenticated
+USING (created_by = auth.uid() OR public.is_admin())
+WITH CHECK (created_by = auth.uid() OR public.is_admin());
 
--- 8. CONSENT RECORDS POLICIES
--- Donors can view their own consent records
-CREATE POLICY "Donors can view own consent records"
-    ON public.consent_records FOR SELECT
-    USING (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+CREATE POLICY blood_requests_admin_delete ON public.blood_requests
+FOR DELETE TO authenticated
+USING (public.is_admin());
 
--- Donors can insert consent records
-CREATE POLICY "Donors can insert consent records"
-    ON public.consent_records FOR INSERT
-    WITH CHECK (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+-- Request history: visible only to requester who owns the request or admin.
+CREATE POLICY request_history_owner_or_admin_select ON public.request_status_history
+FOR SELECT TO authenticated
+USING (
+  EXISTS (
+    SELECT 1 FROM public.blood_requests br
+    WHERE br.id = request_status_history.request_id
+      AND (br.created_by = auth.uid() OR public.is_admin())
+  )
+);
 
--- Donors can update consent records (e.g. withdraw consent)
-CREATE POLICY "Donors can update own consent records"
-    ON public.consent_records FOR UPDATE
-    USING (donor_id IN (SELECT id FROM public.donors WHERE user_id = auth.uid()));
+CREATE POLICY request_history_admin_insert ON public.request_status_history
+FOR INSERT TO authenticated
+WITH CHECK (public.is_admin());
 
--- 9. BLOOD INVENTORY POLICIES
--- Public can view inventory belonging to verified institutions
-CREATE POLICY "Public can view inventory"
-    ON public.blood_inventory FOR SELECT
-    USING (blood_bank_id IN (SELECT id FROM public.blood_banks WHERE verification_status = 'verified'));
+-- Audit logs: no browser-role access. Trusted server/service role only.
+-- RLS enabled and no policies intentionally.
 
--- Institution staff can manage inventory ONLY for their assigned institution
-CREATE POLICY "Staff can insert inventory for own institution"
-    ON public.blood_inventory FOR INSERT
-    WITH CHECK (blood_bank_id IN (
-        SELECT blood_bank_id FROM public.staff_memberships
-        WHERE user_id = auth.uid() AND status = 'active'
-    ));
-
-CREATE POLICY "Staff can update inventory for own institution"
-    ON public.blood_inventory FOR UPDATE
-    USING (blood_bank_id IN (
-        SELECT blood_bank_id FROM public.staff_memberships
-        WHERE user_id = auth.uid() AND status = 'active'
-    ))
-    WITH CHECK (blood_bank_id IN (
-        SELECT blood_bank_id FROM public.staff_memberships
-        WHERE user_id = auth.uid() AND status = 'active'
-    ));
-
--- Admins can manage all inventory
-CREATE POLICY "Admins can manage all inventory"
-    ON public.blood_inventory FOR ALL
-    USING (public.is_admin());
-
--- 10. BLOOD REQUESTS POLICIES
--- Public can view open/active blood requests (without patient identification)
-CREATE POLICY "Public can view blood requests"
-    ON public.blood_requests FOR SELECT
-    USING (true);
-
--- Authenticated users or visitors can submit blood requests
-CREATE POLICY "Users can create blood requests"
-    ON public.blood_requests FOR INSERT
-    WITH CHECK (true);
-
--- Creator can update their own blood request
-CREATE POLICY "Creator can update own blood request"
-    ON public.blood_requests FOR UPDATE
-    USING (auth.uid() = created_by);
-
--- Staff and Admins can update blood request status
-CREATE POLICY "Staff and Admins can update blood requests"
-    ON public.blood_requests FOR UPDATE
-    USING (
-        public.is_admin() OR 
-        EXISTS (SELECT 1 FROM public.staff_memberships WHERE user_id = auth.uid() AND status = 'active')
-    );
-
--- 11. REQUEST STATUS HISTORY POLICIES
-CREATE POLICY "View request history"
-    ON public.request_status_history FOR SELECT
-    USING (
-        public.is_admin() OR 
-        EXISTS (SELECT 1 FROM public.blood_requests WHERE id = request_id AND created_by = auth.uid()) OR
-        EXISTS (SELECT 1 FROM public.staff_memberships WHERE user_id = auth.uid() AND status = 'active')
-    );
-
-CREATE POLICY "Insert request history"
-    ON public.request_status_history FOR INSERT
-    WITH CHECK (
-        public.is_admin() OR 
-        EXISTS (SELECT 1 FROM public.blood_requests WHERE id = request_id AND created_by = auth.uid()) OR
-        EXISTS (SELECT 1 FROM public.staff_memberships WHERE user_id = auth.uid() AND status = 'active')
-    );
-
--- 12. AUDIT LOGS POLICIES
--- Only Admins can view audit logs
-CREATE POLICY "Admins can read audit logs"
-    ON public.audit_logs FOR SELECT
-    USING (public.is_admin());
-
--- Insertion via system triggers / service role or authenticated actions
-CREATE POLICY "System can record audit logs"
-    ON public.audit_logs FOR INSERT
-    WITH CHECK (auth.uid() IS NOT NULL);
-
--- ==============================================================================
--- 13. SAFE PUBLIC DONOR DIRECTORY VIEW
--- Strictly exposes ONLY non-PII, coarse intervals, and public status
--- Excludes names, phone numbers, email addresses, exact dates, DOB, health disclosures
--- ==============================================================================
-CREATE OR REPLACE VIEW public.donor_directory_public AS
-SELECT 
-    d.anonymous_donor_id,
-    d.blood_group,
-    d.state,
-    d.district,
-    d.city,
-    CASE 
-        WHEN d.donation_history_status = 'never' THEN 'Never donated'
-        WHEN d.donation_history_status = 'unknown' THEN 'History unrecorded'
-        WHEN d.last_donation_date IS NULL THEN 'Date not specified'
-        WHEN d.last_donation_date >= (CURRENT_DATE - INTERVAL '90 days') THEN 'Within last 3 months'
-        WHEN d.last_donation_date >= (CURRENT_DATE - INTERVAL '180 days') THEN '3 to 6 months ago'
-        WHEN d.last_donation_date >= (CURRENT_DATE - INTERVAL '365 days') THEN '6 to 12 months ago'
-        ELSE 'Over 12 months ago'
-    END AS broad_donation_interval,
-    'Registered donor; eligibility and current availability not verified'::TEXT AS public_status,
-    d.created_at
+-- Safe public donor directory view. It exposes only coarse, consented fields.
+-- The view is intentionally owner-executed so its narrowly selected columns can
+-- be read without granting SELECT on the private donors table.
+DROP VIEW IF EXISTS public.donor_directory_public;
+CREATE VIEW public.donor_directory_public
+WITH (security_barrier = true)
+AS
+SELECT
+  d.anonymous_donor_id,
+  d.blood_group,
+  d.state,
+  d.district,
+  d.city,
+  d.verification_status,
+  d.created_at
 FROM public.donors d
-WHERE d.consent_public_directory = TRUE 
-  AND d.consent_data_processing = TRUE;
+WHERE d.consent_public_directory = TRUE
+  AND d.consent_data_processing = TRUE
+  AND d.verification_status = 'verified_by_institution'
+  AND d.blood_group <> 'Unknown';
 
--- Grant SELECT on safe view to anon and authenticated roles
+REVOKE ALL ON public.donor_directory_public FROM PUBLIC;
 GRANT SELECT ON public.donor_directory_public TO anon, authenticated;
+
+-- Explicit table privileges: no default browser access to sensitive tables.
+REVOKE ALL ON public.profiles, public.blood_banks, public.staff_memberships,
+  public.donors, public.donor_health_disclosures, public.consent_records,
+  public.blood_inventory, public.blood_requests, public.request_status_history,
+  public.audit_logs FROM anon, authenticated;
+
+GRANT SELECT ON public.profiles TO authenticated;
+GRANT UPDATE (full_name, phone, updated_at) ON public.profiles TO authenticated;
+
+GRANT SELECT ON public.blood_banks TO anon, authenticated;
+GRANT SELECT ON public.blood_inventory TO anon, authenticated;
+
+GRANT SELECT ON public.staff_memberships TO authenticated;
+
+GRANT SELECT ON public.donors TO authenticated;
+GRANT UPDATE (consent_public_directory, consent_contact, updated_at) ON public.donors TO authenticated;
+
+GRANT SELECT ON public.donor_health_disclosures TO authenticated;
+GRANT SELECT ON public.consent_records TO authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.blood_requests TO authenticated;
+GRANT SELECT, INSERT ON public.request_status_history TO authenticated;
+
+-- Do not grant browser access to audit_logs.
+REVOKE ALL ON public.audit_logs FROM anon, authenticated;
+
+-- Note: donor registration and public emergency request submission should be
+-- routed through reviewed server-side Edge Functions before enabling live data.

@@ -1,113 +1,119 @@
--- ==============================================================================
--- JEEVA PORTAL - DATABASE SCHEMA MIGRATION: 003_secure_rpc_and_admin.sql
--- "Every Drop. Every Life."
--- Description: Stored procedures, secure admin bootstrap, and helper routines
--- ==============================================================================
+-- JEEVA PORTAL - SECURE RPC AND ADMIN FUNCTIONS
+-- Apply only AFTER the initial schema and safe RLS migration.
+-- Never place the service-role key in frontend code.
 
--- 1. SECURE INITIAL-ADMIN SETUP PROCEDURE (No hardcoded credentials)
--- Can only be run in Supabase SQL editor by the database superuser/owner.
--- It elevates an existing registered user to 'admin' role safely.
+-- Admin bootstrap: callable only by service_role from a trusted server context.
 CREATE OR REPLACE FUNCTION public.promote_user_to_admin(target_email TEXT)
-RETURNS JSONB AS $$
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
-    target_user_id UUID;
-    result JSONB;
+  target_user_id UUID;
 BEGIN
-    -- Check if target user exists in auth.users
-    SELECT id INTO target_user_id FROM auth.users WHERE email = target_email;
-    
-    IF target_user_id IS NULL THEN
-        RETURN jsonb_build_object(
-            'success', false,
-            'message', 'User with provided email does not exist in auth.users.'
-        );
-    END IF;
+  IF target_email IS NULL OR length(trim(target_email)) = 0 THEN
+    RETURN jsonb_build_object('success', false, 'message', 'Email is required.');
+  END IF;
 
-    -- Update or insert profile
-    INSERT INTO public.profiles (id, email, role, updated_at)
-    VALUES (target_user_id, target_email, 'admin', timezone('utc'::text, now()))
-    ON CONFLICT (id) DO UPDATE
-    SET role = 'admin', updated_at = timezone('utc'::text, now());
+  SELECT u.id
+    INTO target_user_id
+  FROM auth.users AS u
+  WHERE lower(u.email) = lower(trim(target_email))
+  LIMIT 1;
 
-    -- Record in audit log
-    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_entity, target_id, details)
-    VALUES (target_user_id, 'system_bootstrap', 'PROMOTE_TO_ADMIN', 'profiles', target_user_id::text, 
-            jsonb_build_object('promoted_email', target_email));
+  IF target_user_id IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'message', 'User was not found.');
+  END IF;
 
-    RETURN jsonb_build_object(
-        'success', true,
-        'message', 'User successfully promoted to Platform Administrator.',
-        'user_id', target_user_id
-    );
+  INSERT INTO public.profiles (id, email, role, updated_at)
+  SELECT target_user_id, trim(target_email), 'admin', now()
+  ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email,
+        role = 'admin',
+        updated_at = now();
+
+  INSERT INTO public.audit_logs
+    (actor_id, actor_role, action, target_entity, target_id, details)
+  VALUES
+    (NULL, 'system_bootstrap', 'PROMOTE_TO_ADMIN', 'profiles',
+     target_user_id::text,
+     jsonb_build_object('promoted_user_id', target_user_id));
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'message', 'User promoted to Platform Administrator.',
+    'user_id', target_user_id
+  );
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
--- Revoke execute from public/anon/authenticated - only superuser/service_role can execute!
-REVOKE EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) FROM PUBLIC;
-REVOKE EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) FROM anon;
-REVOKE EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) FROM authenticated;
+REVOKE ALL ON FUNCTION public.promote_user_to_admin(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.promote_user_to_admin(TEXT) TO service_role;
 
--- 2. AUDIT LOGGING HELPER
-CREATE OR REPLACE FUNCTION public.log_audit_event(
-    p_action TEXT,
-    p_target_entity TEXT,
-    p_target_id TEXT,
-    p_details JSONB DEFAULT '{}'::jsonb
+-- Audit log writes are intentionally not exposed as a client-callable RPC.
+-- Trusted Edge Functions may insert audit rows using the service-role key stored
+-- only in server-side secrets. No browser grants are provided here.
+
+-- Donor consent withdrawal: donor must be linked to the authenticated account.
+CREATE OR REPLACE FUNCTION public.withdraw_donor_consent(
+  p_donor_id UUID,
+  p_consent_type TEXT
 )
-RETURNS UUID AS $$
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
 DECLARE
-    new_audit_id UUID;
-    v_role TEXT;
+  v_user_id UUID;
+  v_rows INTEGER;
 BEGIN
-    SELECT role INTO v_role FROM public.profiles WHERE id = auth.uid();
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Authentication required.');
+  END IF;
 
-    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_entity, target_id, details)
-    VALUES (auth.uid(), COALESCE(v_role, 'anonymous'), p_action, p_target_entity, p_target_id, p_details)
-    RETURNING id INTO new_audit_id;
+  IF p_consent_type NOT IN ('public_directory_listing', 'emergency_contact') THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unsupported consent type.');
+  END IF;
 
-    RETURN new_audit_id;
+  SELECT d.user_id
+    INTO v_user_id
+  FROM public.donors AS d
+  WHERE d.id = p_donor_id;
+
+  IF v_user_id IS NULL OR v_user_id <> auth.uid() THEN
+    RETURN jsonb_build_object('success', false, 'error', 'Unauthorized access to donor record.');
+  END IF;
+
+  IF p_consent_type = 'public_directory_listing' THEN
+    UPDATE public.donors
+      SET consent_public_directory = FALSE, updated_at = now()
+      WHERE id = p_donor_id AND user_id = auth.uid();
+  ELSE
+    UPDATE public.donors
+      SET consent_contact = FALSE, updated_at = now()
+      WHERE id = p_donor_id AND user_id = auth.uid();
+  END IF;
+
+  UPDATE public.consent_records
+    SET withdrawn_at = now(), granted = FALSE
+    WHERE donor_id = p_donor_id
+      AND consent_type = p_consent_type
+      AND withdrawn_at IS NULL;
+
+  INSERT INTO public.audit_logs
+    (actor_id, actor_role, action, target_entity, target_id, details)
+  VALUES
+    (auth.uid(), 'donor', 'WITHDRAW_CONSENT', 'donors', p_donor_id::text,
+     jsonb_build_object('consent_type', p_consent_type));
+
+  RETURN jsonb_build_object('success', true, 'message', 'Consent withdrawn.');
 END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
+$$;
 
-GRANT EXECUTE ON FUNCTION public.log_audit_event(TEXT, TEXT, TEXT, JSONB) TO authenticated;
-GRANT EXECUTE ON FUNCTION public.log_audit_event(TEXT, TEXT, TEXT, JSONB) TO anon;
+REVOKE ALL ON FUNCTION public.withdraw_donor_consent(UUID, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.withdraw_donor_consent(UUID, TEXT) TO authenticated, service_role;
 
--- 3. FUNCTION TO WITHDRAW DONOR CONSENT SAFELY
-CREATE OR REPLACE FUNCTION public.withdraw_donor_consent(p_donor_id UUID, p_consent_type TEXT)
-RETURNS JSONB AS $$
-DECLARE
-    v_user_id UUID;
-BEGIN
-    -- Verify ownership
-    SELECT user_id INTO v_user_id FROM public.donors WHERE id = p_donor_id;
-
-    IF v_user_id IS NULL OR v_user_id <> auth.uid() THEN
-        RETURN jsonb_build_object('success', false, 'error', 'Unauthorized access to donor record.');
-    END IF;
-
-    -- Update donor flag
-    IF p_consent_type = 'public_directory_listing' THEN
-        UPDATE public.donors SET consent_public_directory = FALSE, updated_at = now() WHERE id = p_donor_id;
-    ELSIF p_consent_type = 'emergency_contact' THEN
-        UPDATE public.donors SET consent_contact = FALSE, updated_at = now() WHERE id = p_donor_id;
-    END IF;
-
-    -- Record withdrawal in consent_records
-    UPDATE public.consent_records 
-    SET withdrawn_at = timezone('utc'::text, now()), granted = FALSE
-    WHERE donor_id = p_donor_id AND consent_type = p_consent_type AND withdrawn_at IS NULL;
-
-    -- Audit log
-    PERFORM public.log_audit_event(
-        'WITHDRAW_CONSENT',
-        'donors',
-        p_donor_id::text,
-        jsonb_build_object('consent_type', p_consent_type)
-    );
-
-    RETURN jsonb_build_object('success', true, 'message', 'Consent withdrawn successfully.');
-END;
-$$ LANGUAGE plpgsql SECURITY DEFINER;
-
-GRANT EXECUTE ON FUNCTION public.withdraw_donor_consent(UUID, TEXT) TO authenticated;
+-- Timestamp helper is schema-internal, not a browser-callable RPC.
+REVOKE ALL ON FUNCTION public.update_timestamp_column() FROM PUBLIC, anon, authenticated;
