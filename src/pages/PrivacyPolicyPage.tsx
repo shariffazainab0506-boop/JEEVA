@@ -41,7 +41,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           </p>
           <p>
             • <strong>Not an Emergency Dispatch Service:</strong> JEEVA does not operate emergency ambulances or trauma dispatch. 
-            For life-threatening medical crises, immediately dial <strong>112</strong> or <strong>108</strong>, or contact the nearest licensed clinical trauma center directly.
+            For life-threatening medical crises, immediately dial the <strong>National Emergency Helpline (112)</strong> or <strong>Ambulance (108)</strong>, or contact the nearest licensed clinical trauma center directly.
           </p>
           <p>
             • <strong>Medical Eligibility Assessment:</strong> Filling out the JEEVA registration form does <em>not</em> constitute a medical fitness determination. 
@@ -111,7 +111,7 @@ export const PrivacyPolicyPage: React.FC = () => {
                 Full Account Erasure Request
               </h4>
               <p className="text-xs text-slate-600">
-                You may request complete permanent deletion of your profile, donor records, and health disclosures by emailing our data privacy coordinator at <code className="bg-slate-200 px-1 rounded">contact@jeeva-portal.example</code>.
+                You may request complete permanent deletion of your profile, donor records, and health disclosures via your authenticated Donor Dashboard or by contacting project administration (support channel pending official deployment configuration).
               </p>
             </div>
           </div>
@@ -144,7 +144,7 @@ export const PrivacyPolicyPage: React.FC = () => {
             For questions regarding JEEVA security policies, data corrections, or college evaluation documentation:
           </p>
           <div className="p-4 bg-slate-800 rounded-2xl border border-slate-700 font-mono text-xs text-emerald-300 space-y-1">
-            <p>Email: contact@jeeva-portal.example</p>
+            <p>Channel: Support desk pending official deployment setup</p>
             <p>Project: JEEVA - Every Drop. Every Life.</p>
             <p>Database: Supabase PostgreSQL with Row Level Security</p>
           </div>

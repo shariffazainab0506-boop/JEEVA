@@ -20,9 +20,9 @@ export const DisclaimerBanner: React.FC = () => {
             </span>
             <span>
               JEEVA is an independent coordination platform. <strong>No hospital is currently affiliated</strong>. 
-              We do not provide emergency dispatch. For acute medical emergencies, immediately dial{' '}
+              We do not provide emergency dispatch. For acute medical emergencies, immediately dial the{' '}
               <a href="tel:112" className="font-bold text-amber-950 underline underline-offset-2 hover:text-rose-900">
-                112
+                National Emergency Helpline (112)
               </a>{' '}
               or visit the nearest licensed hospital.
             </span>

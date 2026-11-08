@@ -51,7 +51,7 @@ export const DonorDashboardPage: React.FC = () => {
             weight_kg: 62.0,
             blood_group: 'O+',
             phone: '+91 (Masked In Preview)',
-            email: user.email || 'evaluator@jeeva-portal.example',
+            email: user.email || 'evaluator-preview@jeeva.local',
             state: 'Demo State',
             district: 'Central District',
             city: 'Metro City',
@@ -295,14 +295,11 @@ export const DonorDashboardPage: React.FC = () => {
               full permanent deletion of your registration and private health disclosures at any time.
             </p>
             <div className="pt-2 flex flex-wrap items-center gap-3">
-              <a
-                href="mailto:contact@jeeva-portal.example?subject=JEEVA%20Data%20Erasure%20Request&body=Please%20delete%20my%20donor%20record%20and%20health%20disclosures%20associated%20with%20Anonymous%20ID%3A%20"
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 border border-rose-300 text-rose-800 hover:bg-rose-50 text-xs font-semibold rounded-xl transition-colors shadow-2xs"
-              >
-                <Mail className="w-3.5 h-3.5 text-rose-700" />
-                Submit Data Erasure Request
-              </a>
-              <span className="text-[11px] text-slate-500">Processed confidentially within 48 hours</span>
+              <span className="inline-flex items-center gap-1.5 px-3 py-2 border border-stone-200 bg-stone-50 text-stone-700 text-xs font-semibold rounded-xl">
+                <Mail className="w-3.5 h-3.5 text-stone-500" />
+                Administrative Erasure Desk (Pending Setup)
+              </span>
+              <span className="text-[11px] text-slate-500">You can withdraw your public directory and contact consents immediately below.</span>
             </div>
           </div>
         </div>

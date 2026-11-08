@@ -16,7 +16,7 @@ export const Footer: React.FC = () => {
           </div>
           <div className="flex items-center gap-4 font-semibold">
             <span className="flex items-center gap-1.5">
-              <PhoneCall className="w-3.5 h-3.5" /> Helpline: 112
+              <PhoneCall className="w-3.5 h-3.5" /> National Helpline: 112
             </span>
             <span className="flex items-center gap-1.5">
               <PhoneCall className="w-3.5 h-3.5" /> Ambulance: 108
@@ -110,12 +110,17 @@ export const Footer: React.FC = () => {
             <h4 className="text-xs font-semibold text-white uppercase tracking-wider mb-3">
               Security &amp; Support
             </h4>
-            <p className="text-xs text-slate-400 mb-3">
+            <p className="text-xs text-slate-400 mb-2">
               Technical inquiries, consent withdrawals, or privacy officer contact:
             </p>
-            <p className="text-xs text-slate-200 font-mono bg-slate-800/80 p-2 rounded border border-slate-700">
-              contact@jeeva-portal.example
-            </p>
+            <div className="text-xs text-slate-300 bg-slate-800/80 p-2.5 rounded border border-slate-700 space-y-1">
+              <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold bg-amber-900/50 text-amber-300 rounded border border-amber-800/60 uppercase tracking-wider">
+                Support Channel Pending
+              </span>
+              <p className="text-[11px] text-slate-400 leading-tight">
+                Official contact desk will be configured upon public production launch.
+              </p>
+            </div>
             <div className="mt-4 flex items-center gap-2 text-xs text-emerald-400">
               <Shield className="w-4 h-4 flex-shrink-0" />
               <span>Row Level Security (RLS) Enforced</span>

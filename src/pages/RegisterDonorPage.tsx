@@ -159,7 +159,7 @@ export const RegisterDonorPage: React.FC = () => {
               • <strong>Clinical Evaluation:</strong> This registration does not guarantee donation fitness. Physical vitals and hemoglobin will be verified at time of clinical donation.
             </p>
             <p>
-              • <strong>Correction &amp; Deletion:</strong> You can modify your consents or request deletion of your record anytime via your dashboard or by emailing <code className="bg-amber-100 px-1 rounded">contact@jeeva-portal.example</code>.
+              • <strong>Correction &amp; Deletion:</strong> You can modify your consents or withdraw your record anytime directly via your donor dashboard or by contacting project administration.
             </p>
           </div>
 

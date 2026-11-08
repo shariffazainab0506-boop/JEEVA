@@ -178,7 +178,7 @@ export const BloodRequestsPage: React.FC = () => {
       <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs sm:text-sm text-amber-950 flex items-start gap-3">
         <AlertCircle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
         <div>
-          <strong>Auxiliary Coordination Protocol:</strong> JEEVA does not replace official hospital blood bank orders or emergency sirens. In immediate life-threatening hemorrhage, immediately alert the hospital blood transfusion team and National Helpline <strong>112</strong>.
+          <strong>Auxiliary Coordination Protocol:</strong> JEEVA does not replace official hospital blood bank orders or emergency sirens. In immediate life-threatening hemorrhage, immediately alert the hospital blood transfusion team and National Emergency Helpline <strong>(112)</strong>.
         </div>
       </div>
 

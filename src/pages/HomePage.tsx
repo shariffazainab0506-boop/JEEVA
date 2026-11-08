@@ -405,7 +405,7 @@ export const HomePage: React.FC = () => {
                 className="w-full sm:w-auto text-center inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-rose-950 bg-rose-200/80 hover:bg-rose-300 rounded-xl transition-colors"
               >
                 <PhoneCall className="w-4 h-4" />
-                Emergency Helpline: 112
+                National Helpline: 112
               </a>
             </div>
           </div>
